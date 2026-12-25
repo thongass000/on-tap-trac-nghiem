@@ -5,7 +5,7 @@
       name: "Tiếng Anh 1",
       desc: "Chương 1 — ngữ pháp và từ vựng",
       icon: "📘",
-      file: "questions.js?v=7",
+      file: "data/en.js?v=7",
       storageKey: "chuong1_mcq_state_v2",
       count: 906,
     },
