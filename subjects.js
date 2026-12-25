@@ -28,6 +28,15 @@
       count: 300,
       numbering: "global",
     },
+    {
+      id: "shdt",
+      name: "Sinh học đại cương và di truyền",
+      desc: "Bài 1–10: tế bào, phân bào, phát sinh giao tử, sinh học phát triển, di truyền, NST, sinh học phân tử, sinh thái",
+      icon: "🧬",
+      file: "data/shdt.js?v=1",
+      storageKey: "shdt_mcq_state_v1",
+      count: 300,
+    },
   ];
 
   const SET_SIZE = 25;
