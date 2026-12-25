@@ -95,5 +95,62 @@
     };
   }
 
-  window.MCQ_PROFILE = { load, save, rerollName, getLocalProgress };
+  let syncTimer = null;
+
+  function syncUrl() {
+    const cfg = window.MCQ_CONFIG || {};
+    return cfg.reportUrl || "";
+  }
+
+  function syncProgress(force) {
+    const url = syncUrl();
+    if (!url) return Promise.resolve(false);
+    const profile = load();
+    const prog = getLocalProgress();
+    const sig = JSON.stringify({
+      id: profile.id,
+      name: profile.name,
+      bySubject: prog.bySubject,
+      totalAnswered: prog.totalAnswered,
+    });
+    const LAST_KEY = "mcq_profile_last_sync_sig";
+    try {
+      if (!force && localStorage.getItem(LAST_KEY) === sig) {
+        return Promise.resolve(false);
+      }
+    } catch (_) {}
+
+    const payload = {
+      type: "progress",
+      id: profile.id,
+      name: profile.name,
+      bySubject: prog.bySubject,
+      totalAnswered: prog.totalAnswered,
+      totalQuestions: prog.totalQuestions,
+      overallPct: prog.overallPct,
+      updatedAt: prog.updatedAt,
+    };
+
+    return fetch(url, {
+      method: "POST",
+      mode: "no-cors",
+      headers: { "Content-Type": "text/plain;charset=utf-8" },
+      body: JSON.stringify(payload),
+    })
+      .then(() => {
+        try { localStorage.setItem(LAST_KEY, sig); } catch (_) {}
+        return true;
+      })
+      .catch(() => false);
+  }
+
+  function scheduleSync(delayMs) {
+    if (!syncUrl()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      syncProgress(false);
+    }, delayMs || 4000);
+  }
+
+  window.MCQ_PROFILE = { load, save, rerollName, getLocalProgress, syncProgress, scheduleSync };
 })();

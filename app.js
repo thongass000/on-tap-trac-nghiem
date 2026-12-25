@@ -72,6 +72,9 @@
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
     } catch (_) {}
+    if (window.MCQ_PROFILE && typeof window.MCQ_PROFILE.scheduleSync === "function") {
+      window.MCQ_PROFILE.scheduleSync(4000);
+    }
   }
 
   function buildSetOptions() {

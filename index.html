@@ -230,12 +230,15 @@
       async function loadLeaderboard() {
         const cfg = window.MCQ_CONFIG || {};
         if (!cfg.reportUrl && !cfg.leaderboardUrl) {
-          lbSyncNote.textContent = "Hiển thị dữ liệu trên trình duyệt này (chưa bật đồng bộ).";
+          lbSyncNote.textContent = "Hiển thị dữ liệu trên trình duyệt này (chưa bật đồng bộ trong config.js).";
           renderLeaderboard([]);
           return;
         }
-        lbSyncNote.textContent = "Đang tải bảng xếp hạng…";
+        lbSyncNote.textContent = "Đang đồng bộ bảng xếp hạng…";
         try {
+          if (cfg.reportUrl) {
+            await profileApi.syncProgress(false);
+          }
           const url = cfg.leaderboardUrl || `${cfg.reportUrl}?action=leaderboard`;
           const res = await fetch(url);
           const data = await res.json();
@@ -272,6 +275,7 @@
       rerollBtn.addEventListener("click", () => {
         profile = profileApi.rerollName();
         renderProfile();
+        profileApi.syncProgress(true);
         if (!panels.leaderboard.hidden) {
           loadLeaderboard();
         }
@@ -280,6 +284,7 @@
       renderProfile();
       renderSubjects();
       renderLeaderboard([]);
+      profileApi.syncProgress(false);
     })();
   </script>
 </body>

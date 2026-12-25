@@ -5,6 +5,12 @@ The script commits it as a JSON file to a GitHub repo of your choice:
 
     reports/<subject>/<yyyy-mm-dd>/<attemptId>.json
 
+Each browser is also assigned a random anonymous alias (e.g. `Chim Én Kiên Nhẫn #894`) and syncs its per-subject progress to:
+
+    progress/<userId>.json
+
+The **Bảng xếp hạng** tab reads `GET <reportUrl>?action=leaderboard` (cached for 30 seconds on Apps Script) to display progress from all users.
+
 The GitHub token lives only in the script's settings on Google, never in the website.
 
 ## 1. Pick where reports go
