@@ -9,52 +9,277 @@
 <body>
   <main class="home">
     <header class="home-head">
-      <h1>Luyện tập trắc nghiệm</h1>
-      <p>Chọn môn học để bắt đầu ôn tập. Tiến độ của từng môn được lưu riêng trên trình duyệt này.</p>
+      <div class="home-title-row">
+        <div>
+          <h1>Luyện tập trắc nghiệm</h1>
+          <p>Chọn môn học để bắt đầu ôn tập. Tiến độ của từng môn được lưu riêng trên trình duyệt này.</p>
+        </div>
+        <div class="profile-pill" id="profilePill" title="Tên ngẫu nhiên ẩn danh của bạn">
+          <span class="profile-label">Bạn:</span>
+          <strong id="profileName">—</strong>
+          <button type="button" class="btn-reroll" id="rerollBtn" title="Đổi tên ngẫu nhiên">🎲</button>
+        </div>
+      </div>
+
+      <nav class="home-tabs" role="tablist" aria-label="Chế độ xem">
+        <button type="button" class="home-tab active" data-tab="subjects" role="tab" aria-selected="true">📚 Môn học</button>
+        <button type="button" class="home-tab" data-tab="leaderboard" role="tab" aria-selected="false">🏆 Bảng xếp hạng</button>
+      </nav>
     </header>
-    <div class="subject-grid" id="subjectGrid"></div>
+
+    <section class="tab-panel" id="tabSubjects" role="tabpanel">
+      <div class="subject-grid" id="subjectGrid"></div>
+    </section>
+
+    <section class="tab-panel" id="tabLeaderboard" role="tabpanel" hidden>
+      <div class="lb-overview" id="lbOverview"></div>
+      <div class="lb-card">
+        <div class="lb-card-head">
+          <h2>Tiến độ theo từng môn</h2>
+          <span class="lb-sync-note" id="lbSyncNote"></span>
+        </div>
+        <div class="lb-table-wrap">
+          <table class="lb-table" id="lbTable">
+            <thead id="lbHead"></thead>
+            <tbody id="lbBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </main>
 
-  <script src="subjects.js?v=10"></script>
+  <script src="config.js?v=1"></script>
+  <script src="subjects.js?v=11"></script>
+  <script src="profile.js?v=1"></script>
   <script>
     (() => {
+      const subjects = window.MCQ_SUBJECTS || [];
+      const profileApi = window.MCQ_PROFILE;
+      let profile = profileApi.load();
+
+      const profileNameEl = document.getElementById("profileName");
+      const rerollBtn = document.getElementById("rerollBtn");
       const grid = document.getElementById("subjectGrid");
-      window.MCQ_SUBJECTS.forEach((s) => {
-        let answered = 0;
+      const lbOverview = document.getElementById("lbOverview");
+      const lbHead = document.getElementById("lbHead");
+      const lbBody = document.getElementById("lbBody");
+      const lbSyncNote = document.getElementById("lbSyncNote");
+
+      function renderProfile() {
+        profileNameEl.textContent = profile.name;
+      }
+
+      function renderSubjects() {
+        grid.innerHTML = "";
+        const progress = profileApi.getLocalProgress();
+        subjects.forEach((s) => {
+          const p = progress.bySubject[s.id] || { answered: 0, total: s.count, pct: 0 };
+
+          const card = document.createElement("a");
+          card.className = "subject-card";
+          card.href = `quiz.html?subject=${encodeURIComponent(s.id)}`;
+
+          const icon = document.createElement("div");
+          icon.className = "subject-icon";
+          icon.textContent = s.icon;
+
+          const body = document.createElement("div");
+          body.className = "subject-body";
+          const name = document.createElement("h2");
+          name.textContent = s.name;
+          const desc = document.createElement("p");
+          desc.textContent = s.desc;
+          const meta = document.createElement("div");
+          meta.className = "subject-meta";
+          meta.textContent = `${s.count} câu · đã làm ${p.answered} (${p.pct}%)`;
+          const track = document.createElement("div");
+          track.className = "progress-track";
+          const fill = document.createElement("div");
+          fill.className = "progress-fill";
+          fill.style.width = `${p.pct}%`;
+          track.appendChild(fill);
+
+          body.append(name, desc, meta, track);
+          card.append(icon, body);
+          grid.appendChild(card);
+        });
+      }
+
+      function renderLeaderboard(remoteRows) {
+        const local = profileApi.getLocalProgress();
+        const me = {
+          id: profile.id,
+          name: profile.name,
+          isMe: true,
+          bySubject: local.bySubject,
+          totalAnswered: local.totalAnswered,
+          totalQuestions: local.totalQuestions,
+          overallPct: local.overallPct,
+        };
+
+        // Overview stats for current user
+        lbOverview.innerHTML = "";
+        const cards = [
+          { label: "Tên của bạn", value: profile.name, cls: "" },
+          { label: "Tổng câu đã làm", value: `${local.totalAnswered} / ${local.totalQuestions}`, cls: "is-blue" },
+          { label: "Hoàn thành chung", value: `${local.overallPct}%`, cls: local.overallPct > 0 ? "is-green" : "" },
+          { label: "Số môn đang ôn", value: String(subjects.filter((s) => ((local.bySubject[s.id] && local.bySubject[s.id].answered) || 0) > 0).length), cls: "" },
+        ];
+        cards.forEach((c) => {
+          const box = document.createElement("div");
+          box.className = "stat-box";
+          const l = document.createElement("div");
+          l.className = "stat-label";
+          l.textContent = c.label;
+          const v = document.createElement("div");
+          v.className = `stat-value ${c.cls}`.trim();
+          v.textContent = c.value;
+          box.append(l, v);
+          lbOverview.appendChild(box);
+        });
+
+        // Merge local user with any remote entries
+        const byId = new Map();
+        if (Array.isArray(remoteRows)) {
+          remoteRows.forEach((r) => {
+            if (!r || !r.id || r.id === profile.id) return;
+            byId.set(r.id, {
+              id: r.id,
+              name: String(r.name || "Ẩn danh"),
+              isMe: false,
+              bySubject: r.bySubject || {},
+              totalAnswered: Number(r.totalAnswered || 0),
+              totalQuestions: Number(r.totalQuestions || local.totalQuestions),
+              overallPct: Number(r.overallPct || 0),
+            });
+          });
+        }
+        byId.set(me.id, me);
+
+        const rows = Array.from(byId.values()).sort(
+          (a, b) => b.totalAnswered - a.totalAnswered || b.overallPct - a.overallPct
+        );
+
+        // Table header
+        lbHead.innerHTML = "";
+        const htr = document.createElement("tr");
+        const fixedCols = ["#", "Người học"];
+        fixedCols.forEach((text) => {
+          const th = document.createElement("th");
+          th.textContent = text;
+          htr.appendChild(th);
+        });
+        subjects.forEach((s) => {
+          const th = document.createElement("th");
+          th.textContent = `${s.icon} ${s.name}`;
+          htr.appendChild(th);
+        });
+        const totalTh = document.createElement("th");
+        totalTh.textContent = "Tổng";
+        htr.appendChild(totalTh);
+        lbHead.appendChild(htr);
+
+        // Table body
+        lbBody.innerHTML = "";
+        rows.forEach((row, idx) => {
+          const tr = document.createElement("tr");
+          if (row.isMe) tr.className = "is-me";
+
+          const rankTd = document.createElement("td");
+          rankTd.className = "lb-rank";
+          rankTd.textContent = idx === 0 ? "🥇" : idx === 1 ? "🥈" : idx === 2 ? "🥉" : String(idx + 1);
+
+          const nameTd = document.createElement("td");
+          nameTd.className = "lb-user";
+          nameTd.textContent = row.name;
+          if (row.isMe) {
+            const badge = document.createElement("span");
+            badge.className = "lb-me-badge";
+            badge.textContent = "Bạn";
+            nameTd.appendChild(badge);
+          }
+
+          tr.append(rankTd, nameTd);
+
+          subjects.forEach((s) => {
+            const sp = row.bySubject[s.id] || { answered: 0, total: s.count, pct: 0 };
+            const td = document.createElement("td");
+            td.className = "lb-subj-cell";
+            const txt = document.createElement("div");
+            txt.className = "lb-subj-text";
+            txt.textContent = `${sp.answered}/${s.count} (${sp.pct}%)`;
+            const track = document.createElement("div");
+            track.className = "progress-track lb-track";
+            const fill = document.createElement("div");
+            fill.className = "progress-fill";
+            fill.style.width = `${Math.min(100, sp.pct)}%`;
+            track.appendChild(fill);
+            td.append(txt, track);
+            tr.appendChild(td);
+          });
+
+          const totalTd = document.createElement("td");
+          totalTd.className = "lb-total";
+          totalTd.textContent = `${row.totalAnswered} (${row.overallPct}%)`;
+          tr.appendChild(totalTd);
+
+          lbBody.appendChild(tr);
+        });
+      }
+
+      async function loadLeaderboard() {
+        const cfg = window.MCQ_CONFIG || {};
+        if (!cfg.reportUrl && !cfg.leaderboardUrl) {
+          lbSyncNote.textContent = "Hiển thị dữ liệu trên trình duyệt này (chưa bật đồng bộ).";
+          renderLeaderboard([]);
+          return;
+        }
+        lbSyncNote.textContent = "Đang tải bảng xếp hạng…";
         try {
-          const st = JSON.parse(localStorage.getItem(s.storageKey) || "{}");
-          answered = Object.keys(st.answers || {}).length;
-        } catch (_) {}
-        const pct = Math.min(100, Math.round((answered / s.count) * 100));
+          const url = cfg.leaderboardUrl || `${cfg.reportUrl}?action=leaderboard`;
+          const res = await fetch(url);
+          const data = await res.json();
+          const list = Array.isArray(data) ? data : data.users || [];
+          lbSyncNote.textContent = `Đã đồng bộ ${list.length} người học.`;
+          renderLeaderboard(list);
+        } catch (_) {
+          lbSyncNote.textContent = "Không tải được dữ liệu chung — đang hiển thị tiến độ của bạn.";
+          renderLeaderboard([]);
+        }
+      }
 
-        const card = document.createElement("a");
-        card.className = "subject-card";
-        card.href = `quiz.html?subject=${encodeURIComponent(s.id)}`;
+      // Tab switching
+      const tabs = document.querySelectorAll(".home-tab");
+      const panels = {
+        subjects: document.getElementById("tabSubjects"),
+        leaderboard: document.getElementById("tabLeaderboard"),
+      };
+      function activate(tabName) {
+        tabs.forEach((btn) => {
+          const on = btn.dataset.tab === tabName;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        Object.keys(panels).forEach((k) => {
+          panels[k].hidden = k !== tabName;
+        });
+        if (tabName === "leaderboard") {
+          loadLeaderboard();
+        }
+      }
+      tabs.forEach((btn) => btn.addEventListener("click", () => activate(btn.dataset.tab)));
 
-        const icon = document.createElement("div");
-        icon.className = "subject-icon";
-        icon.textContent = s.icon;
-
-        const body = document.createElement("div");
-        body.className = "subject-body";
-        const name = document.createElement("h2");
-        name.textContent = s.name;
-        const desc = document.createElement("p");
-        desc.textContent = s.desc;
-        const meta = document.createElement("div");
-        meta.className = "subject-meta";
-        meta.textContent = `${s.count} câu · đã làm ${answered} (${pct}%)`;
-        const track = document.createElement("div");
-        track.className = "progress-track";
-        const fill = document.createElement("div");
-        fill.className = "progress-fill";
-        fill.style.width = `${pct}%`;
-        track.appendChild(fill);
-
-        body.append(name, desc, meta, track);
-        card.append(icon, body);
-        grid.appendChild(card);
+      rerollBtn.addEventListener("click", () => {
+        profile = profileApi.rerollName();
+        renderProfile();
+        if (!panels.leaderboard.hidden) {
+          loadLeaderboard();
+        }
       });
+
+      renderProfile();
+      renderSubjects();
+      renderLeaderboard([]);
     })();
   </script>
 </body>
