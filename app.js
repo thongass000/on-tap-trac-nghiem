@@ -40,6 +40,27 @@
   let activeQuestions = [];
   let reviewFilter = "all";
 
+  const IMG_TOKEN_RE = /\[\[img:([a-z0-9._-]+)\]\]/g;
+
+  function renderRichText(el, text) {
+    el.textContent = "";
+    const str = String(text ?? "");
+    let last = 0;
+    let m;
+    IMG_TOKEN_RE.lastIndex = 0;
+    while ((m = IMG_TOKEN_RE.exec(str)) !== null) {
+      if (m.index > last) el.appendChild(document.createTextNode(str.slice(last, m.index)));
+      const img = document.createElement("img");
+      img.className = "opt-icon";
+      img.src = `data/tin-media/${m[1]}`;
+      img.alt = "biểu tượng";
+      img.loading = "lazy";
+      el.appendChild(img);
+      last = m.index + m[0].length;
+    }
+    if (last < str.length) el.appendChild(document.createTextNode(str.slice(last)));
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
@@ -305,7 +326,7 @@
       badge.textContent = LETTERS[idx] || idx + 1;
 
       const label = document.createElement("span");
-      label.textContent = optText;
+      renderRichText(label, optText);
 
       btn.appendChild(badge);
       btn.appendChild(label);
@@ -440,7 +461,7 @@
         const letter = document.createElement("strong");
         letter.textContent = `${LETTERS[optIdx] || optIdx + 1}.`;
         const txt = document.createElement("span");
-        txt.textContent = optText;
+        renderRichText(txt, optText);
         left.appendChild(letter);
         left.appendChild(txt);
         optRow.appendChild(left);

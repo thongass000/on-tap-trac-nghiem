@@ -42,7 +42,7 @@
       name: "Tin học",
       desc: "Windows, Word, Excel, PowerPoint, Internet — đúng/sai, trắc nghiệm và ngân hàng câu hỏi có sẵn đáp án",
       icon: "💻",
-      file: "data/tin.js?v=1",
+      file: "data/tin.js?v=2",
       storageKey: "tin_mcq_state_v1",
       count: 1290,
     },
