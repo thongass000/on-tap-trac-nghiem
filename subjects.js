@@ -37,6 +37,15 @@
       storageKey: "shdt_mcq_state_v1",
       count: 300,
     },
+    {
+      id: "tin",
+      name: "Tin học",
+      desc: "Windows, Word, Excel, PowerPoint, Internet — đúng/sai, trắc nghiệm và ngân hàng câu hỏi có sẵn đáp án",
+      icon: "💻",
+      file: "data/tin.js?v=1",
+      storageKey: "tin_mcq_state_v1",
+      count: 1290,
+    },
   ];
 
   const SET_SIZE = 25;
