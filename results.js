@@ -20,7 +20,7 @@
 
   function renderRichText(el, text) {
     el.textContent = "";
-    const str = String(text ?? "");
+    const str = String(text == null ? "" : text);
     let last = 0;
     let m;
     IMG_TOKEN_RE.lastIndex = 0;
