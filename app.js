@@ -26,10 +26,15 @@
   const nextBtn = document.getElementById("nextBtn");
   const qGrid = document.getElementById("qGrid");
   const scorePill = document.getElementById("scorePill");
+  const timerPill = document.getElementById("timerPill");
   const reviewSection = document.getElementById("reviewSection");
   const statsCard = document.getElementById("statsCard");
   const reviewFilters = document.getElementById("reviewFilters");
   const reviewList = document.getElementById("reviewList");
+
+  const EXAM_120_COUNT = 120;
+  const EXAM_120_MS = 60 * 60 * 1000;
+  let timerInterval = null;
 
   let state = loadState();
   let activeQuestions = [];
@@ -48,6 +53,7 @@
           flags: parsed.flags || {},
           submitted: parsed.submitted || {},
           randomIds: parsed.randomIds || [],
+          random120Ids: parsed.random120Ids || [],
           attemptIds: parsed.attemptIds || {},
           sent: parsed.sent || {},
           startedAt: parsed.startedAt || {},
@@ -62,6 +68,7 @@
       flags: {},
       submitted: {},
       randomIds: [],
+      random120Ids: [],
       attemptIds: {},
       sent: {},
       startedAt: {},
@@ -90,6 +97,11 @@
     randOpt.textContent = "Ngẫu nhiên 25 câu";
     setSelect.appendChild(randOpt);
 
+    const exam120Opt = document.createElement("option");
+    exam120Opt.value = "exam_120";
+    exam120Opt.textContent = "Thi thử 120 câu (60 phút)";
+    setSelect.appendChild(exam120Opt);
+
     SETS.forEach((set) => {
       const opt = document.createElement("option");
       opt.value = set.key;
@@ -101,13 +113,105 @@
     modeSelect.value = state.mode;
   }
 
-  function pickRandom25() {
-    const copy = [...ALL];
+  function shuffle(arr) {
+    const copy = [...arr];
     for (let i = copy.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [copy[i], copy[j]] = [copy[j], copy[i]];
     }
-    return copy.slice(0, 25).map((q) => q.id);
+    return copy;
+  }
+
+  function pickRandom25() {
+    return shuffle(ALL).slice(0, 25).map((q) => q.id);
+  }
+
+  function pickRandom120() {
+    const target = Math.min(EXAM_120_COUNT, ALL.length);
+    if (!SETS.length || SETS.length === 1 || ALL.length <= target) {
+      return shuffle(ALL).slice(0, target).map((q) => q.id);
+    }
+    // Proportional stratified allocation per chapter/group (largest-remainder method)
+    const raw = SETS.map((set) => {
+      const exact = (set.questions.length / ALL.length) * target;
+      const base = Math.min(set.questions.length, Math.floor(exact));
+      return { set, count: base, rem: exact - base };
+    });
+    let remaining = target - raw.reduce((sum, r) => sum + r.count, 0);
+    const byRem = [...raw].sort((a, b) => b.rem - a.rem);
+    let idx = 0;
+    while (remaining > 0 && idx < byRem.length * 4) {
+      const item = byRem[idx % byRem.length];
+      if (item.count < item.set.questions.length) {
+        item.count++;
+        remaining--;
+      }
+      idx++;
+    }
+    const picked = [];
+    raw.forEach(({ set, count }) => {
+      shuffle(set.questions)
+        .slice(0, count)
+        .forEach((q) => picked.push(q.id));
+    });
+    return shuffle(picked);
+  }
+
+  function stopTimer() {
+    if (timerInterval) {
+      clearInterval(timerInterval);
+      timerInterval = null;
+    }
+  }
+
+  function submitCurrentExam() {
+    const firstSubmit = !state.submitted[state.setKey];
+    if (firstSubmit && state.mode === "exam" && window.MCQ_REPORT.enabled()) {
+      state.attemptIds[state.setKey] = window.MCQ_REPORT.newId();
+    }
+    state.submitted[state.setKey] = true;
+    stopTimer();
+    saveState();
+    window.location.href = window.MCQ.url("results.html");
+  }
+
+  function formatDuration(ms) {
+    const totalSec = Math.max(0, Math.ceil(ms / 1000));
+    const m = Math.floor(totalSec / 60);
+    const s = totalSec % 60;
+    return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  }
+
+  function updateTimer() {
+    if (state.setKey !== "exam_120" || state.submitted[state.setKey]) {
+      stopTimer();
+      timerPill.classList.add("hidden");
+      return;
+    }
+    if (!state.startedAt.exam_120) {
+      state.startedAt.exam_120 = Date.now();
+      saveState();
+    }
+    const elapsed = Date.now() - state.startedAt.exam_120;
+    const left = EXAM_120_MS - elapsed;
+    timerPill.classList.remove("hidden", "is-warn", "is-danger");
+    if (left <= 0) {
+      timerPill.textContent = "⏱ 00:00";
+      timerPill.classList.add("is-danger");
+      submitCurrentExam();
+      return;
+    }
+    timerPill.textContent = `⏱ ${formatDuration(left)}`;
+    if (left <= 2 * 60 * 1000) timerPill.classList.add("is-danger");
+    else if (left <= 10 * 60 * 1000) timerPill.classList.add("is-warn");
+  }
+
+  function syncTimer() {
+    stopTimer();
+    updateTimer();
+    if (state.setKey === "exam_120" && !state.submitted[state.setKey]) {
+      timerInterval = setInterval(updateTimer, 1000);
+    }
   }
 
   function loadActiveQuestions() {
@@ -120,6 +224,14 @@
       }
       const map = new Map(ALL.map((q) => [q.id, q]));
       activeQuestions = state.randomIds.map((id) => map.get(id)).filter(Boolean);
+    } else if (state.setKey === "exam_120") {
+      const target = Math.min(EXAM_120_COUNT, ALL.length);
+      if (!state.random120Ids || state.random120Ids.length !== target) {
+        state.random120Ids = pickRandom120();
+        saveState();
+      }
+      const map = new Map(ALL.map((q) => [q.id, q]));
+      activeQuestions = state.random120Ids.map((id) => map.get(id)).filter(Boolean);
     } else {
       const set = SETS.find((x) => x.key === state.setKey);
       if (!set) state.setKey = "all";
@@ -420,10 +532,18 @@
     state.currentIdx = 0;
     if (state.setKey === "random_25" && (!state.randomIds || state.randomIds.length !== 25)) {
       state.randomIds = pickRandom25();
+    } else if (state.setKey === "exam_120") {
+      const target = Math.min(EXAM_120_COUNT, ALL.length);
+      if (!state.random120Ids || state.random120Ids.length !== target) {
+        state.random120Ids = pickRandom120();
+      }
+      state.mode = "exam";
+      modeSelect.value = "exam";
     }
     loadActiveQuestions();
     saveState();
     render();
+    syncTimer();
   });
 
   modeSelect.addEventListener("change", () => {
@@ -432,15 +552,7 @@
     render();
   });
 
-  submitBtn.addEventListener("click", () => {
-    const firstSubmit = !state.submitted[state.setKey];
-    if (firstSubmit && state.mode === "exam" && window.MCQ_REPORT.enabled()) {
-      state.attemptIds[state.setKey] = window.MCQ_REPORT.newId();
-    }
-    state.submitted[state.setKey] = true;
-    saveState();
-    window.location.href = window.MCQ.url("results.html");
-  });
+  submitBtn.addEventListener("click", submitCurrentExam);
 
   resetBtn.addEventListener("click", () => {
     activeQuestions.forEach((q) => {
@@ -453,6 +565,10 @@
     if (state.setKey === "random_25") {
       state.randomIds = pickRandom25();
       loadActiveQuestions();
+    } else if (state.setKey === "exam_120") {
+      state.random120Ids = pickRandom120();
+      state.startedAt.exam_120 = Date.now();
+      loadActiveQuestions();
     }
     state.currentIdx = 0;
     reviewFilter = "all";
@@ -461,6 +577,7 @@
     });
     saveState();
     render();
+    syncTimer();
   });
 
   reviewFilters.addEventListener("click", (e) => {
@@ -516,4 +633,5 @@
   buildSetOptions();
   loadActiveQuestions();
   render();
+  syncTimer();
 })();

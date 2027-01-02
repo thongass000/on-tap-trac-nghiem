@@ -29,6 +29,7 @@
           flags: parsed.flags || {},
           submitted: parsed.submitted || {},
           randomIds: parsed.randomIds || [],
+          random120Ids: parsed.random120Ids || [],
           attemptIds: parsed.attemptIds || {},
           sent: parsed.sent || {},
           startedAt: parsed.startedAt || {},
@@ -43,6 +44,7 @@
       flags: {},
       submitted: {},
       randomIds: [],
+      random120Ids: [],
       attemptIds: {},
       sent: {},
       startedAt: {},
@@ -66,6 +68,11 @@
       resultsSetLabel.textContent = "Ngẫu nhiên 25 câu";
       const map = new Map(ALL.map((q) => [q.id, q]));
       return (state.randomIds || []).map((id) => map.get(id)).filter(Boolean);
+    }
+    if (state.setKey === "exam_120") {
+      resultsSetLabel.textContent = "Thi thử 120 câu (60 phút)";
+      const map = new Map(ALL.map((q) => [q.id, q]));
+      return (state.random120Ids || []).map((id) => map.get(id)).filter(Boolean);
     }
     const set = SETS.find((x) => x.key === state.setKey);
     if (!set) {
@@ -251,6 +258,8 @@
         [copy[i], copy[j]] = [copy[j], copy[i]];
       }
       state.randomIds = copy.slice(0, 25).map((q) => q.id);
+    } else if (state.setKey === "exam_120") {
+      state.random120Ids = [];
     }
     state.currentIdx = 0;
     saveState(state);
